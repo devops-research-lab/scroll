@@ -1,55 +1,37 @@
 name: Bump Version
-
 on:
-  pull_request:
-    branches: [develop]
-    types:
-      - opened
-      - reopened
-      - synchronize
-      - ready_for_review
-
+  push: null
 jobs:
-  try-to-bump:
+  check:
     runs-on: ubuntu-latest
+    outputs:
+      check-result: ${{ steps.check-diff.outputs.result }}
     steps:
-      - name: Checkout code
-        uses: actions/checkout@v3
-      - name: check diff
-        id: check_diff
-        run: |
-          set -euo pipefail
-
-          # fetch develop branch so that we can diff against later
-          git fetch origin develop
-
-          echo 'checking verion changes in diff...'
-
-          # check if version changed in version.go
-          # note: the grep will fail if use \d instead of [0-9]
-          git diff HEAD..origin/develop --text --no-ext-diff --unified=0 --no-prefix common/version/version.go | grep -E '^\+var tag = "v[0-9]+\.[0-9]+\.[0-9]+"$' && true
-
-          exit_code=$?
-
-          # auto bump if version is not bumped manually
-          echo '> require auto version bump?'
-
-          if [ $exit_code -eq 0 ]; then
-            echo '> no, already bumped'
-            echo "result=no-bump" >> "$GITHUB_OUTPUT"
-          else
-            echo '> yes'
-            echo "result=bump" >> "$GITHUB_OUTPUT"
-          fi
-      - name: Install Node.js 16
-        if: steps.check_diff.outputs.result == 'bump'
-        uses: actions/setup-node@v3
-        with:
-          node-version: 16
-      - name: bump version in common/version/version.go
-        if: steps.check_diff.outputs.result == 'bump'
-        run: node .github/scripts/bump_version_dot_go.mjs
-      - uses: stefanzweifel/git-auto-commit-action@3ea6ae190baf489ba007f7c92608f33ce20ef04a
-        if: steps.check_diff.outputs.result == 'bump'
-        with:
-          commit_message: "chore: auto version bump [bot]"
+    - name: Checkout code
+      uses: actions/checkout@v3
+    - name: check diff
+      id: check-diff
+      run: "set -euo pipefail\n\n# fetch develop branch so that we can diff against later\ngit fetch origin\
+        \ develop\n\necho 'checking verion changes in diff...'\n\n# check if version changed in version.go\n\
+        # note: the grep will fail if use \\d instead of [0-9]\ngit diff HEAD..origin/develop --text --no-ext-diff\
+        \ --unified=0 --no-prefix common/version/version.go | grep -E '^\\+var tag = \"v[0-9]+\\.[0-9]+\\\
+        .[0-9]+\"$' && true\n\nexit_code=$?\n\n# auto bump if version is not bumped manually\necho '>\
+        \ require auto version bump?'\n\nif [ $exit_code -eq 0 ]; then\n  echo '> no, already bumped'\n\
+        \  echo \"result=no-bump\" >> \"$GITHUB_OUTPUT\"\nelse\n  echo '> yes'\n  echo \"result=bump\"\
+        \ >> \"$GITHUB_OUTPUT\"\nfi\n"
+  bump:
+    runs-on: ubuntu-latest
+    needs: check
+    if: needs.check.outputs.check-result == 'bump'
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v3
+    - name: Install Node.js 16
+      uses: actions/setup-node@v3
+      with:
+        node-version: 16
+    - name: bump version in common/version/version.go
+      run: node .github/scripts/bump_version_dot_go.mjs
+    - uses: stefanzweifel/git-auto-commit-action@3ea6ae190baf489ba007f7c92608f33ce20ef04a
+      with:
+        commit_message: "chore: auto version bump\u2009[bot]"
